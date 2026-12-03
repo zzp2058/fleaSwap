@@ -1,0 +1,51 @@
+[feishu]
+app_id = "cli_xxx"                                               # 飞书企业自建应用的 App ID
+group_chat_id = "oc_xxx"                                        # 机器人所在目标群的 chat_id
+bot_name = "跳蚤交易所"                                          # 机器人名称，必须与飞书后台配置一致
+
+[matching]
+price_threshold = "10"                                          # 自动撮合的价差百分比阈值，实际百分比必须严格小于该值
+deal_price_mode = "midpoint"                                    # 参考成交价：midpoint 均价、buy 买价、sell 卖价、resting 先挂单价
+
+[orders]
+ttl_hours = 72                                                  # 待成交订单有效期，同时作为买卖单限额滚动窗口，单位为小时
+max_buy_orders_per_user = 3                                     # 每用户每群滚动窗口内最大买单数，必须为正整数
+max_sell_orders_per_user = 0                                    # 每用户每群最大卖单数，0 表示不限
+max_open_orders = 100                                           # 当前群最大有效待成交订单存量
+max_message_length = 200                                        # 报价文本最大字符数
+
+[database]
+path = "data/flea.db"                                           # SQLite 文件路径，相对路径以本配置文件所在目录为基准
+
+[logging]
+level = "INFO"                                                  # 日志级别：DEBUG、INFO、WARNING、ERROR、CRITICAL
+
+[notifications]
+max_attempts = 5                                                # 私信最大发送次数
+retry_base_seconds = 2                                          # 首次失败后的基础重试间隔，随后指数增加
+retry_max_seconds = 300                                         # 通知重试间隔上限，单位为秒
+poll_interval_seconds = 1                                       # 通知后台任务轮询间隔，单位为秒
+
+[expiry]
+scan_interval_seconds = 60                                      # 到期补偿扫描间隔，单位为秒
+
+[market]
+refresh_debounce_seconds = 1                                    # 盘口更新的合并等待时间，单位为秒
+
+[sheet]
+refresh_interval_seconds = 60                                   # 表格剩余时间的周期刷新间隔，单位为秒
+
+[order_list]
+max_chars = 2500                                                # 单条订单清单私信的目标最大字符数
+max_orders_per_side = 10                                        # 全群清单每侧最大订单数，同时作为我的订单最近成交数
+
+[ai]
+enabled = false                                                 # 是否启用 AI 自然语言解析；仅在标准命令解析失败时调用
+url = "https://api.openai.com/v1/chat/completions"              # OpenAI 兼容的聊天补全接口完整地址
+api_key = ""                                                    # AI 接口密钥，启用时必填，不得公开
+model = "gpt-4o-mini"                                           # OpenAI 或兼容服务提供的模型名称
+max_input_length = 50                                           # 允许交给 AI 解析的最大字符数（不包含 @机器人）
+daily_limit = 20                                                # 每个用户每天最多调用 AI 的次数，接口失败也计入
+invalid_input_limit = 5                                         # 每天允许的无效 AI 输入次数，超过后冻结
+freeze_hours = 24                                               # 无效输入超限后的 AI 冻结时长，单位为小时
+timeout_seconds = 10                                            # AI 接口请求超时时间，单位为秒

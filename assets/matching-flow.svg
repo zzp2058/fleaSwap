@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1050" height="1250" viewBox="0 0 1050 1250">
+  <defs>
+    <style>
+      .title { font: 700 30px 'Microsoft YaHei', sans-serif; fill: #172b4d; }
+      .subtitle { font: 16px 'Microsoft YaHei', sans-serif; fill: #5e6c84; }
+      .box-title { font: 700 19px 'Microsoft YaHei', sans-serif; fill: #172b4d; }
+      .text { font: 16px 'Microsoft YaHei', sans-serif; fill: #344563; }
+      .small { font: 14px 'Microsoft YaHei', sans-serif; fill: #5e6c84; }
+      .decision { font: 700 17px 'Microsoft YaHei', sans-serif; fill: #172b4d; }
+      .arrow { stroke: #3370ff; stroke-width: 3; fill: none; marker-end: url(#arrow); }
+      .no { stroke: #d4380d; stroke-width: 2.5; fill: none; marker-end: url(#arrow-red); }
+      .yes { font: 700 15px 'Microsoft YaHei', sans-serif; fill: #237804; }
+      .no-text { font: 700 15px 'Microsoft YaHei', sans-serif; fill: #d4380d; }
+    </style>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#3370ff"/></marker>
+    <marker id="arrow-red" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#d4380d"/></marker>
+    <filter id="shadow" x="-15%" y="-15%" width="130%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#091e42" flood-opacity="0.11"/></filter>
+  </defs>
+  <rect width="1050" height="1250" fill="#f7f9fc"/>
+  <text x="525" y="52" text-anchor="middle" class="title">订单撮合流程</text>
+  <text x="525" y="82" text-anchor="middle" class="subtitle">物品名称精确一致，绝对价差严格小于配置阈值</text>
+
+  <rect x="355" y="115" width="340" height="70" rx="35" fill="#3370ff" filter="url(#shadow)"/>
+  <text x="525" y="158" text-anchor="middle" style="font:700 20px 'Microsoft YaHei',sans-serif;fill:white">接收 @跳蚤交易所 的报价消息</text>
+  <path d="M525 185 L525 220" class="arrow"/>
+
+  <rect x="325" y="220" width="400" height="90" rx="14" fill="white" stroke="#3370ff" stroke-width="2" filter="url(#shadow)"/>
+  <text x="525" y="255" text-anchor="middle" class="box-title">解析 [物品名称] [价格] [买卖]</text>
+  <text x="525" y="285" text-anchor="middle" class="small">移除 @、校验三段格式、价格与方向</text>
+
+  <path d="M525 310 L525 345" class="arrow"/>
+  <polygon points="525,345 720,420 525,495 330,420" fill="#e9f2ff" stroke="#3370ff" stroke-width="2" filter="url(#shadow)"/>
+  <text x="525" y="412" text-anchor="middle" class="decision">输入是否合法？</text>
+  <text x="525" y="440" text-anchor="middle" class="small">正数价格 / 收、买、出、卖</text>
+  <path d="M330 420 L160 420 L160 520" class="no"/>
+  <text x="270" y="402" class="no-text">否</text>
+  <rect x="45" y="520" width="230" height="80" rx="14" fill="#fff1f0" stroke="#d4380d" stroke-width="2"/>
+  <text x="160" y="553" text-anchor="middle" class="box-title">回复格式示例</text>
+  <text x="160" y="580" text-anchor="middle" class="small">不生成订单</text>
+
+  <path d="M525 495 L525 535" class="arrow"/>
+  <text x="544" y="521" class="yes">是</text>
+  <rect x="315" y="535" width="420" height="90" rx="14" fill="white" stroke="#00a3a3" stroke-width="2" filter="url(#shadow)"/>
+  <text x="525" y="570" text-anchor="middle" class="box-title">事务校验买单限额并保存订单</text>
+  <text x="525" y="600" text-anchor="middle" class="small">限额通过 / event_id 唯一 / 72小时后到期</text>
+
+  <path d="M525 625 L525 660" class="arrow"/>
+  <rect x="280" y="660" width="490" height="100" rx="14" fill="white" stroke="#7a5af8" stroke-width="2" filter="url(#shadow)"/>
+  <text x="525" y="695" text-anchor="middle" class="box-title">查询反向待成交订单</text>
+  <text x="525" y="725" text-anchor="middle" class="text">物品名称一致 · 未到期 · 排除本人订单</text>
+  <text x="525" y="748" text-anchor="middle" class="small">买单只找卖单，卖单只找买单</text>
+
+  <path d="M525 760 L525 795" class="arrow"/>
+  <polygon points="525,795 765,885 525,975 285,885" fill="#f3f0ff" stroke="#7a5af8" stroke-width="2" filter="url(#shadow)"/>
+  <text x="525" y="870" text-anchor="middle" class="decision">abs(买价 − 卖价) &lt; 阈值？</text>
+  <text x="525" y="900" text-anchor="middle" class="small">等于阈值不成交 / Decimal 精确计算</text>
+  <text x="525" y="927" text-anchor="middle" class="small">候选按价差、创建时间、订单号排序</text>
+
+  <path d="M285 885 L155 885 L155 1005" class="no"/>
+  <text x="237" y="866" class="no-text">无候选</text>
+  <rect x="45" y="1005" width="225" height="85" rx="14" fill="#fff7e6" stroke="#d48806" stroke-width="2"/>
+  <text x="157" y="1040" text-anchor="middle" class="box-title">保持待成交</text>
+  <text x="157" y="1068" text-anchor="middle" class="small">回复订单号并刷新盘口</text>
+
+  <path d="M525 975 L525 1010" class="arrow"/>
+  <text x="544" y="999" class="yes">有候选</text>
+  <rect x="315" y="1010" width="420" height="100" rx="14" fill="#f6ffed" stroke="#52c41a" stroke-width="2" filter="url(#shadow)"/>
+  <text x="525" y="1046" text-anchor="middle" class="box-title">事务内复核并原子成交</text>
+  <text x="525" y="1075" text-anchor="middle" class="text">写成交记录，双方订单改为 MATCHED</text>
+  <text x="525" y="1098" text-anchor="middle" class="small">默认均价成交 / 唯一约束防重复</text>
+
+  <path d="M525 1110 L525 1145" class="arrow"/>
+  <rect x="315" y="1145" width="420" height="70" rx="35" fill="#237804" filter="url(#shadow)"/>
+  <text x="525" y="1175" text-anchor="middle" style="font:700 18px 'Microsoft YaHei',sans-serif;fill:white">私信买卖双方 · 更新群盘口</text>
+  <text x="525" y="1200" text-anchor="middle" style="font:14px 'Microsoft YaHei',sans-serif;fill:#f6ffed">私信失败可重试或群内 @双方 兜底</text>
+</svg>

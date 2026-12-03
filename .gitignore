@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+.env
+/run.sh
+/config.toml
+data/
+.coverage

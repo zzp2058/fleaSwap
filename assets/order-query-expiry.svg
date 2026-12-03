@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1250" height="1050" viewBox="0 0 1250 1050">
+  <defs>
+    <style>
+      .title { font: 700 30px 'Microsoft YaHei', sans-serif; fill: #172b4d; }
+      .subtitle { font: 16px 'Microsoft YaHei', sans-serif; fill: #5e6c84; }
+      .lane-title { font: 700 23px 'Microsoft YaHei', sans-serif; fill: #172b4d; }
+      .box-title { font: 700 18px 'Microsoft YaHei', sans-serif; fill: #172b4d; }
+      .text { font: 15px 'Microsoft YaHei', sans-serif; fill: #344563; }
+      .small { font: 14px 'Microsoft YaHei', sans-serif; fill: #5e6c84; }
+      .white { font: 700 18px 'Microsoft YaHei', sans-serif; fill: white; }
+      .arrow { stroke: #3370ff; stroke-width: 2.7; fill: none; marker-end: url(#arrow); }
+      .green-arrow { stroke: #389e0d; stroke-width: 2.7; fill: none; marker-end: url(#arrow-green); }
+      .branch { stroke: #d48806; stroke-width: 2.3; fill: none; marker-end: url(#arrow-orange); }
+      .label { font: 700 14px 'Microsoft YaHei', sans-serif; fill: #d48806; }
+    </style>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#3370ff"/></marker>
+    <marker id="arrow-green" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#389e0d"/></marker>
+    <marker id="arrow-orange" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#d48806"/></marker>
+    <filter id="shadow" x="-12%" y="-12%" width="124%" height="135%"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#091e42" flood-opacity="0.11"/></filter>
+  </defs>
+  <rect width="1250" height="1050" fill="#f7f9fc"/>
+  <text x="625" y="50" text-anchor="middle" class="title">单独 @查询订单 与 72 小时到期流程</text>
+  <text x="625" y="80" text-anchor="middle" class="subtitle">订单清单只私信请求用户；到期订单物理删除并私信原下单用户</text>
+
+  <rect x="40" y="110" width="560" height="850" rx="22" fill="#f0f6ff" stroke="#b3ceff" stroke-width="2"/>
+  <rect x="650" y="110" width="560" height="850" rx="22" fill="#f4fbf0" stroke="#b7e2a8" stroke-width="2"/>
+  <text x="320" y="150" text-anchor="middle" class="lane-title">A. 单独 @跳蚤交易所查询</text>
+  <text x="930" y="150" text-anchor="middle" class="lane-title">B. 订单到期删除与提醒</text>
+
+  <rect x="145" y="180" width="350" height="65" rx="32" fill="#3370ff" filter="url(#shadow)"/>
+  <text x="320" y="220" text-anchor="middle" class="white">群内只发送 @跳蚤交易所</text>
+  <path d="M320 245 L320 275" class="arrow"/>
+  <rect x="120" y="275" width="400" height="85" rx="14" fill="white" stroke="#3370ff" stroke-width="2" filter="url(#shadow)"/>
+  <text x="320" y="309" text-anchor="middle" class="box-title">识别提及后的内容为空</text>
+  <text x="320" y="337" text-anchor="middle" class="small">进入查询流程，不创建订单、不刷新有效期</text>
+
+  <path d="M320 360 L320 390" class="arrow"/>
+  <rect x="120" y="390" width="400" height="90" rx="14" fill="white" stroke="#7a5af8" stroke-width="2" filter="url(#shadow)"/>
+  <text x="320" y="424" text-anchor="middle" class="box-title">先清理已到期订单</text>
+  <text x="320" y="452" text-anchor="middle" class="text">再查询当前群 OPEN 且未到期订单</text>
+
+  <path d="M320 480 L320 510" class="arrow"/>
+  <polygon points="320,510 460,575 320,640 180,575" fill="#e9f2ff" stroke="#3370ff" stroke-width="2" filter="url(#shadow)"/>
+  <text x="320" y="570" text-anchor="middle" class="box-title">有有效订单？</text>
+  <text x="320" y="596" text-anchor="middle" class="small">已成交 / 已取消 / 已到期均排除</text>
+
+  <path d="M180 575 L85 575 L85 680" class="branch"/>
+  <text x="145" y="558" class="label">无</text>
+  <rect x="45" y="680" width="180" height="80" rx="14" fill="#fff7e6" stroke="#d48806" stroke-width="2"/>
+  <text x="135" y="713" text-anchor="middle" class="box-title">私信空清单提示</text>
+  <text x="135" y="740" text-anchor="middle" class="small">附标准下单格式</text>
+
+  <path d="M390 630 L390 670" class="arrow"/>
+  <text x="410" y="655" class="label">有</text>
+  <rect x="265" y="670" width="295" height="100" rx="14" fill="white" stroke="#00a3a3" stroke-width="2" filter="url(#shadow)"/>
+  <text x="412" y="704" text-anchor="middle" class="box-title">按物品分组并排序</text>
+  <text x="412" y="732" text-anchor="middle" class="small">买价降序 / 卖价升序</text>
+  <text x="412" y="755" text-anchor="middle" class="small">显示订单号、昵称与剩余时间</text>
+  <path d="M412 770 L412 800" class="arrow"/>
+  <rect x="245" y="800" width="315" height="90" rx="14" fill="#3370ff" filter="url(#shadow)"/>
+  <text x="402" y="835" text-anchor="middle" class="white">私信请求用户</text>
+  <text x="402" y="865" text-anchor="middle" style="font:14px 'Microsoft YaHei',sans-serif;fill:#e9f2ff">长清单按物品拆分，不在群内公开</text>
+
+  <rect x="755" y="180" width="350" height="65" rx="32" fill="#389e0d" filter="url(#shadow)"/>
+  <text x="930" y="220" text-anchor="middle" class="white">创建 OPEN 订单</text>
+  <path d="M930 245 L930 275" class="green-arrow"/>
+  <rect x="730" y="275" width="400" height="90" rx="14" fill="white" stroke="#52c41a" stroke-width="2" filter="url(#shadow)"/>
+  <text x="930" y="309" text-anchor="middle" class="box-title">expires_at = created_at + 72 小时</text>
+  <text x="930" y="337" text-anchor="middle" class="small">查询、盘口更新、事件重推均不延长</text>
+
+  <path d="M930 365 L930 395" class="green-arrow"/>
+  <rect x="730" y="395" width="400" height="90" rx="14" fill="white" stroke="#52c41a" stroke-width="2" filter="url(#shadow)"/>
+  <text x="930" y="429" text-anchor="middle" class="box-title">到点调度 + 每分钟补偿扫描</text>
+  <text x="930" y="457" text-anchor="middle" class="small">服务重启立即扫描，按原到期时间恢复</text>
+
+  <path d="M930 485 L930 515" class="green-arrow"/>
+  <rect x="730" y="515" width="400" height="105" rx="14" fill="white" stroke="#7a5af8" stroke-width="2" filter="url(#shadow)"/>
+  <text x="930" y="550" text-anchor="middle" class="box-title">写事务复核订单</text>
+  <text x="930" y="579" text-anchor="middle" class="text">仍为 OPEN 且 expires_at ≤ 当前时间</text>
+  <text x="930" y="603" text-anchor="middle" class="small">成交与到期互斥，只允许一种结果</text>
+
+  <path d="M930 620 L930 650" class="green-arrow"/>
+  <rect x="730" y="650" width="400" height="105" rx="14" fill="white" stroke="#d4380d" stroke-width="2" filter="url(#shadow)"/>
+  <text x="930" y="685" text-anchor="middle" class="box-title">同一事务：删除订单 + 写提醒任务</text>
+  <text x="930" y="714" text-anchor="middle" class="small">唯一键 ORDER_EXPIRED:{order_id}</text>
+  <text x="930" y="738" text-anchor="middle" class="small">提醒快照保存在通知任务，不在订单表</text>
+
+  <path d="M930 755 L930 785" class="green-arrow"/>
+  <rect x="730" y="785" width="400" height="105" rx="14" fill="#389e0d" filter="url(#shadow)"/>
+  <text x="930" y="820" text-anchor="middle" class="white">私信原下单用户：订单已到期</text>
+  <text x="930" y="850" text-anchor="middle" style="font:14px 'Microsoft YaHei',sans-serif;fill:#f6ffed">失败重试同一任务，不恢复或新建订单</text>
+  <text x="930" y="875" text-anchor="middle" style="font:14px 'Microsoft YaHei',sans-serif;fill:#f6ffed">已成交或已取消订单不发送到期提醒</text>
+
+  <text x="625" y="1005" text-anchor="middle" class="subtitle">到期即失去撮合资格；物理删除与提醒通过事务和唯一任务保证一致性</text>
+</svg>

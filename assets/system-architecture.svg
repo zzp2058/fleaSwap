@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700">
+  <defs>
+    <style>
+      .title { font: 700 30px 'Microsoft YaHei', sans-serif; fill: #172b4d; }
+      .subtitle { font: 16px 'Microsoft YaHei', sans-serif; fill: #5e6c84; }
+      .box-title { font: 700 21px 'Microsoft YaHei', sans-serif; fill: #172b4d; }
+      .text { font: 16px 'Microsoft YaHei', sans-serif; fill: #344563; }
+      .small { font: 14px 'Microsoft YaHei', sans-serif; fill: #5e6c84; }
+      .arrow { stroke: #3370ff; stroke-width: 3; fill: none; marker-end: url(#arrow); }
+      .line { stroke: #97a0af; stroke-width: 2; fill: none; marker-end: url(#arrow-gray); }
+    </style>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#3370ff"/>
+    </marker>
+    <marker id="arrow-gray" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#97a0af"/>
+    </marker>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#091e42" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="700" fill="#f7f9fc"/>
+  <text x="600" y="52" text-anchor="middle" class="title">飞书跳蚤市场自动撮合机器人 · 系统架构</text>
+  <text x="600" y="82" text-anchor="middle" class="subtitle">消息驱动 · 阈值撮合 · 数据持久化 · 双向通知</text>
+
+  <rect x="55" y="150" rx="18" ry="18" width="230" height="310" fill="#e9f2ff" stroke="#3370ff" stroke-width="2" filter="url(#shadow)"/>
+  <circle cx="170" cy="205" r="30" fill="#3370ff"/>
+  <path d="M151 206 Q170 180 189 206 Q170 226 151 206" fill="white"/>
+  <text x="170" y="260" text-anchor="middle" class="box-title">飞书群与用户</text>
+  <text x="80" y="302" class="text">• @报价 / 单独@查订单</text>
+  <text x="80" y="336" class="text">• 查看实时盘口卡片</text>
+  <text x="80" y="370" class="text">• 接收报价结果反馈</text>
+  <text x="80" y="404" class="text">• 买卖双方接收私信</text>
+  <text x="170" y="438" text-anchor="middle" class="small">企业自建应用机器人</text>
+
+  <rect x="365" y="125" rx="18" ry="18" width="355" height="115" fill="#ffffff" stroke="#3370ff" stroke-width="2" filter="url(#shadow)"/>
+  <text x="542" y="163" text-anchor="middle" class="box-title">1. 飞书接入层</text>
+  <text x="542" y="198" text-anchor="middle" class="text">长连接事件 · 消息回复 · 卡片更新 · 私信</text>
+  <text x="542" y="222" text-anchor="middle" class="small">事件去重 / 指定群校验 / 失败重试</text>
+
+  <rect x="365" y="280" rx="18" ry="18" width="355" height="115" fill="#ffffff" stroke="#00a3a3" stroke-width="2" filter="url(#shadow)"/>
+  <text x="542" y="318" text-anchor="middle" class="box-title">2. 报价解析层</text>
+  <text x="542" y="353" text-anchor="middle" class="text">[物品名称] [价格] [买卖]</text>
+  <text x="542" y="377" text-anchor="middle" class="small">格式校验 / Decimal 价格 / 买卖方向映射</text>
+
+  <rect x="365" y="435" rx="18" ry="18" width="355" height="140" fill="#ffffff" stroke="#7a5af8" stroke-width="2" filter="url(#shadow)"/>
+  <text x="542" y="473" text-anchor="middle" class="box-title">3. 订单、限额与撮合层</text>
+  <text x="542" y="508" text-anchor="middle" class="text">物品精确匹配 + abs(买价−卖价) &lt; 阈值</text>
+  <text x="542" y="540" text-anchor="middle" class="small">买单限额 / 价差优先 / 原子事务 / 防重复成交</text>
+
+  <rect x="830" y="155" rx="18" ry="18" width="300" height="185" fill="#f3f0ff" stroke="#7a5af8" stroke-width="2" filter="url(#shadow)"/>
+  <text x="980" y="198" text-anchor="middle" class="box-title">4. SQLite 数据层</text>
+  <text x="860" y="240" class="text">• orders：订单与状态</text>
+  <text x="860" y="274" class="text">• trades：成交与阈值快照</text>
+  <text x="860" y="308" class="text">• events / cards：去重与恢复</text>
+
+  <rect x="830" y="405" rx="18" ry="18" width="300" height="165" fill="#f6ffed" stroke="#52c41a" stroke-width="2" filter="url(#shadow)"/>
+  <text x="980" y="448" text-anchor="middle" class="box-title">5. 到期与通知层</text>
+  <text x="860" y="488" class="text">• 72 小时到点删除订单</text>
+  <text x="860" y="520" class="text">• 每分钟扫描与重启恢复</text>
+  <text x="860" y="552" class="text">• 到期私信 / 持久任务重试</text>
+
+  <rect x="55" y="505" rx="18" ry="18" width="230" height="125" fill="#fff7e6" stroke="#d48806" stroke-width="2" filter="url(#shadow)"/>
+  <text x="170" y="542" text-anchor="middle" class="box-title">6. 配置与运行保障</text>
+  <text x="80" y="576" class="text">凭据 / 群 ID / 阈值</text>
+  <text x="80" y="606" class="text">日志 / 备份 / 监控</text>
+
+  <path d="M285 225 L365 182" class="arrow"/>
+  <path d="M365 205 L285 330" class="arrow"/>
+  <path d="M542 240 L542 280" class="arrow"/>
+  <path d="M542 395 L542 435" class="arrow"/>
+  <path d="M720 505 L800 505 L800 250 L830 250" class="line"/>
+  <path d="M830 280 L770 280 L770 182 L720 182" class="line"/>
+  <path d="M830 485 L790 485 L790 535 L720 535" class="line"/>
+  <path d="M285 565 L315 565 L315 505 L365 505" class="line"/>
+  <text x="600" y="645" text-anchor="middle" class="subtitle">数据库提交成交后再发送通知；通知失败可重试，但不会重复成交</text>
+</svg>

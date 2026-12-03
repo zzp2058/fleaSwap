@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1120" viewBox="0 0 1100 1120">
+  <defs>
+    <style>
+      .title { font: 700 30px 'Microsoft YaHei', sans-serif; fill: #172b4d; }
+      .subtitle { font: 16px 'Microsoft YaHei', sans-serif; fill: #5e6c84; }
+      .box-title { font: 700 19px 'Microsoft YaHei', sans-serif; fill: #172b4d; }
+      .text { font: 16px 'Microsoft YaHei', sans-serif; fill: #344563; }
+      .small { font: 14px 'Microsoft YaHei', sans-serif; fill: #5e6c84; }
+      .white { font: 700 19px 'Microsoft YaHei', sans-serif; fill: white; }
+      .arrow { stroke: #3370ff; stroke-width: 2.8; fill: none; marker-end: url(#arrow); }
+      .reject { stroke: #d4380d; stroke-width: 2.5; fill: none; marker-end: url(#arrow-red); }
+      .pass { stroke: #389e0d; stroke-width: 2.8; fill: none; marker-end: url(#arrow-green); }
+      .yes { font: 700 15px 'Microsoft YaHei', sans-serif; fill: #237804; }
+      .no { font: 700 15px 'Microsoft YaHei', sans-serif; fill: #d4380d; }
+    </style>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#3370ff"/></marker>
+    <marker id="arrow-red" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#d4380d"/></marker>
+    <marker id="arrow-green" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#389e0d"/></marker>
+    <filter id="shadow" x="-12%" y="-12%" width="124%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#091e42" flood-opacity="0.11"/></filter>
+  </defs>
+  <rect width="1100" height="1120" fill="#f7f9fc"/>
+  <text x="550" y="50" text-anchor="middle" class="title">每用户最大买单数量限制</text>
+  <text x="550" y="80" text-anchor="middle" class="subtitle">同一用户 · 同一群 · 最近 72 小时滚动窗口 · OPEN＋MATCHED 买单</text>
+
+  <rect x="360" y="115" width="380" height="65" rx="32" fill="#3370ff" filter="url(#shadow)"/>
+  <text x="550" y="155" text-anchor="middle" class="white">报价通过三段式格式解析</text>
+  <path d="M550 180 L550 215" class="arrow"/>
+
+  <polygon points="550,215 715,285 550,355 385,285" fill="#e9f2ff" stroke="#3370ff" stroke-width="2" filter="url(#shadow)"/>
+  <text x="550" y="280" text-anchor="middle" class="box-title">是否为买单？</text>
+  <text x="550" y="306" text-anchor="middle" class="small">收 / 买 → BUY</text>
+
+  <path d="M385 285 L170 285 L170 390" class="arrow"/>
+  <text x="320" y="267" class="no">否，卖单</text>
+  <rect x="55" y="390" width="230" height="90" rx="14" fill="white" stroke="#00a3a3" stroke-width="2" filter="url(#shadow)"/>
+  <text x="170" y="426" text-anchor="middle" class="box-title">不检查买单限额</text>
+  <text x="170" y="454" text-anchor="middle" class="small">按原规则保存卖单并撮合</text>
+
+  <path d="M550 355 L550 390" class="arrow"/>
+  <text x="570" y="379" class="yes">是</text>
+  <rect x="340" y="390" width="420" height="90" rx="14" fill="white" stroke="#7a5af8" stroke-width="2" filter="url(#shadow)"/>
+  <text x="550" y="425" text-anchor="middle" class="box-title">开启数据库写事务</text>
+  <text x="550" y="453" text-anchor="middle" class="small">事件去重、限额统计与订单插入保持原子性</text>
+
+  <path d="M550 480 L550 510" class="arrow"/>
+  <rect x="300" y="510" width="500" height="110" rx="14" fill="#f3f0ff" stroke="#7a5af8" stroke-width="2" filter="url(#shadow)"/>
+  <text x="550" y="545" text-anchor="middle" class="box-title">统计当前用户计入限额的买单</text>
+  <text x="550" y="575" text-anchor="middle" class="text">当前群 · BUY · OPEN 或 MATCHED</text>
+  <text x="550" y="600" text-anchor="middle" class="small">created_at &gt; 当前时间 − 72小时；CANCELLED 不计入</text>
+
+  <path d="M550 620 L550 650" class="arrow"/>
+  <polygon points="550,650 775,745 550,840 325,745" fill="#fff7e6" stroke="#d48806" stroke-width="2" filter="url(#shadow)"/>
+  <text x="550" y="730" text-anchor="middle" class="box-title">当前数量 ≥ 最大买单阈值？</text>
+  <text x="550" y="760" text-anchor="middle" class="small">例如阈值为 3：已有 3 笔则拒绝第 4 笔</text>
+  <text x="550" y="787" text-anchor="middle" class="small">阈值必须是可配置的正整数</text>
+
+  <path d="M325 745 L155 745 L155 870" class="reject"/>
+  <text x="275" y="726" class="no">是，超限</text>
+  <rect x="40" y="870" width="250" height="120" rx="14" fill="#fff1f0" stroke="#d4380d" stroke-width="2" filter="url(#shadow)"/>
+  <text x="165" y="905" text-anchor="middle" class="box-title">回滚，不写入订单</text>
+  <text x="165" y="935" text-anchor="middle" class="small">回复超限原因，不触发撮合</text>
+  <text x="165" y="960" text-anchor="middle" class="small">历史订单不变，出售和查询不受限</text>
+
+  <path d="M550 840 L550 875" class="pass"/>
+  <text x="572" y="862" class="yes">否，有名额</text>
+  <rect x="345" y="875" width="410" height="115" rx="14" fill="#f6ffed" stroke="#52c41a" stroke-width="2" filter="url(#shadow)"/>
+  <text x="550" y="910" text-anchor="middle" class="box-title">插入 OPEN 买单并提交事务</text>
+  <text x="550" y="940" text-anchor="middle" class="text">expires_at = created_at + 72 小时</text>
+  <text x="550" y="966" text-anchor="middle" class="small">提交后进入原有阈值撮合流程</text>
+
+  <text x="550" y="1045" text-anchor="middle" class="subtitle">成交后 72 小时内仍占名额；取消待成交买单或较早订单离开滚动窗口后释放名额</text>
+  <text x="550" y="1075" text-anchor="middle" class="small">并发买单竞争同一名额时，由数据库写事务串行校验，不能超过配置上限</text>
+</svg>
