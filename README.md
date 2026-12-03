@@ -8,10 +8,9 @@
 - 飞书企业自建应用，已启用机器人能力
 - 一个允许机器人接收消息和发送私信的测试群
 
-本项目使用 `flea` conda 环境：
+在任意 Python 3.11+ 环境中安装依赖：
 
 ```bash
-conda activate flea
 python -m pip install -r requirements.txt
 ```
 
@@ -127,7 +126,6 @@ cd /home/ubuntu/codebase/跳蚤交易所
 
 ```bash
 cd /home/ubuntu/codebase/跳蚤交易所
-conda activate flea
 export FEISHU_APP_SECRET='你的应用密钥'
 python -m app.main
 ```
@@ -135,7 +133,7 @@ python -m app.main
 运行自动化测试：
 
 ```bash
-conda run -n flea python -m unittest discover -s tests -v
+python -m unittest discover -s tests -v
 ```
 
 服务启动时会恢复未完成通知、立即清理已到期订单，为其余有效订单恢复到点调度，并创建或复用实时订单表格。不要把数据库放在临时目录，也不要同时启动多个使用同一数据库的服务实例。
@@ -188,7 +186,7 @@ AI 调用次数按用户和上海时区自然日记录，实际发起接口调�
 在线备份应使用 SQLite 备份接口，而不是直接复制正在写入的数据库文件：
 
 ```bash
-conda run -n flea python -c "import sqlite3; source=sqlite3.connect('data/flea.db'); target=sqlite3.connect('data/flea-backup.db'); source.backup(target); target.close(); source.close()"
+python -c "import sqlite3; source=sqlite3.connect('data/flea.db'); target=sqlite3.connect('data/flea-backup.db'); source.backup(target); target.close(); source.close()"
 ```
 
 备份文件包含订单和用户标识，应限制访问权限并定期清理旧备份。

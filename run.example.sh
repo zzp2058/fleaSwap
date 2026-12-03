@@ -9,4 +9,4 @@ if [[ -z "${FEISHU_APP_SECRET:-}" ]]; then
     export FEISHU_APP_SECRET
 fi
 
-exec "$HOME/miniconda3/envs/flea/bin/python" -m app.main
+exec python -m app.main
