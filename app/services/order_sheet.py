@@ -10,6 +10,7 @@ from ..domain.models import OrderSheet, Side
 from ..integrations.feishu_service import FeishuService
 from ..presentation.renderer import render_order_sheet
 from ..storage.repository import Repository
+from .coalescing import CoalescingWorker
 
 
 logger = logging.getLogger(__name__)
@@ -25,14 +26,22 @@ class OrderSheetService:
         self.repository = repository
         self.feishu = feishu
         self.refresh_interval_seconds = refresh_interval_seconds
-        self._lock = threading.Lock()
-        self._stop = threading.Event()
-        self._worker: threading.Thread | None = None
+        self._sync_lock = threading.Lock()
+        self._worker = CoalescingWorker(
+            "order-sheet", self.sync, interval_seconds=refresh_interval_seconds
+        )
         self._styled_sheets: set[tuple[str, str]] = set()
         self._column_widths: dict[tuple[str, str], list[int]] = {}
 
+    def url(self, chat_id: str) -> str | None:
+        sheet = self.repository.get_order_sheet(chat_id)
+        return sheet.url if sheet else None
+
+    def request_refresh(self, chat_id: str) -> None:
+        self._worker.request(chat_id)
+
     def sync(self, chat_id: str) -> str | None:
-        with self._lock:
+        with self._sync_lock:
             try:
                 sheet = self._ensure_sheet(chat_id)
             except Exception:
@@ -118,18 +127,7 @@ class OrderSheetService:
         return widths
 
     def start(self, chat_id: str) -> None:
-        if self._worker:
-            return
-        self._worker = threading.Thread(
-            target=self._run, args=(chat_id,), name="order-sheet", daemon=True
-        )
-        self._worker.start()
-
-    def _run(self, chat_id: str) -> None:
-        while not self._stop.wait(self.refresh_interval_seconds):
-            self.sync(chat_id)
+        self._worker.start(chat_id, periodic=True)
 
     def stop(self) -> None:
-        self._stop.set()
-        if self._worker and self._worker is not threading.current_thread():
-            self._worker.join(timeout=2)
+        self._worker.stop()

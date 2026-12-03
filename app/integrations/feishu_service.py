@@ -1,9 +1,12 @@
-"""封装飞书消息、电子表格、文档权限和群成员接口。"""
+"""封装飞书接口、异步群昵称缓存和接口运行指标。"""
 
 from __future__ import annotations
 
 import json
 import logging
+import threading
+import time
+from collections.abc import Callable
 
 import lark_oapi as lark
 from lark_oapi.api.drive.v1 import PatchPermissionPublicRequest, PermissionPublicRequest
@@ -43,11 +46,58 @@ class FeishuService:
             .build()
         )
         self._display_names: dict[tuple[str, str], str] = {}
+        self._display_name_waiters: dict[
+            tuple[str, str], list[Callable[[str], None]]
+        ] = {}
+        self._display_name_lock = threading.Lock()
+        self._display_name_wake = threading.Event()
+        self._display_name_stop = threading.Event()
+        self._display_name_worker: threading.Thread | None = None
+        self.display_name_refresh_seconds = config.display_name_refresh_seconds
+        self._api_lock = threading.Lock()
+        self._api_stats: dict[str, dict[str, float | int]] = {}
 
     @staticmethod
     def _check_response(response) -> None:
         if not response.success():
             raise FeishuAPIError(f"飞书接口错误 {response.code}: {response.msg}")
+
+    def _call(self, operation: str, request: Callable[[], object]):
+        started = time.perf_counter()
+        try:
+            response = request()
+        except Exception:
+            self._record_api(operation, started, failed=True)
+            raise
+        limited = response.code in {429, 99991400} or any(
+            text in str(response.msg).lower() for text in ("rate limit", "too many", "频率")
+        )
+        self._record_api(operation, started, failed=not response.success(), limited=limited)
+        if limited:
+            logger.warning("飞书接口限流 api=%s code=%s msg=%s", operation, response.code, response.msg)
+        self._check_response(response)
+        return response
+
+    def _record_api(
+        self, operation: str, started: float, failed: bool, limited: bool = False
+    ) -> None:
+        elapsed = time.perf_counter() - started
+        with self._api_lock:
+            stats = self._api_stats.setdefault(
+                operation,
+                {"total": 0, "failed": 0, "limited": 0, "duration": 0.0, "max": 0.0},
+            )
+            stats["total"] += 1
+            stats["failed"] += int(failed)
+            stats["limited"] += int(limited)
+            stats["duration"] += elapsed
+            stats["max"] = max(stats["max"], elapsed)
+
+    def drain_api_stats(self) -> dict[str, dict[str, float | int]]:
+        with self._api_lock:
+            stats = self._api_stats
+            self._api_stats = {}
+            return stats
 
     def reply_text(self, message_id: str, text: str) -> None:
         body = (
@@ -57,7 +107,7 @@ class FeishuService:
             .build()
         )
         request = ReplyMessageRequest.builder().message_id(message_id).request_body(body).build()
-        self._check_response(self.client.im.v1.message.reply(request))
+        self._call("message.reply", lambda: self.client.im.v1.message.reply(request))
 
     def send_text(self, open_id: str, text: str) -> None:
         self._send_text(open_id, "open_id", text)
@@ -76,7 +126,7 @@ class FeishuService:
             .request_body(body)
             .build()
         )
-        self._check_response(self.client.im.v1.message.create(request))
+        self._call("message.create", lambda: self.client.im.v1.message.create(request))
 
     def send_trade_fallback(self, payload: dict) -> None:
         buyer = payload["buyer_open_id"]
@@ -91,8 +141,9 @@ class FeishuService:
     def create_order_sheet(self, title: str) -> tuple[str, str, str]:
         body = SpreadsheetBody.builder().title(title).build()
         request = CreateSpreadsheetRequest.builder().request_body(body).build()
-        response = self.client.sheets.v3.spreadsheet.create(request)
-        self._check_response(response)
+        response = self._call(
+            "spreadsheet.create", lambda: self.client.sheets.v3.spreadsheet.create(request)
+        )
         spreadsheet = response.data.spreadsheet
         token = spreadsheet.spreadsheet_token
         url = spreadsheet.url
@@ -108,8 +159,10 @@ class FeishuService:
         query = QuerySpreadsheetSheetRequest.builder().spreadsheet_token(
             spreadsheet_token
         ).build()
-        response = self.client.sheets.v3.spreadsheet_sheet.query(query)
-        self._check_response(response)
+        response = self._call(
+            "spreadsheet_sheet.query",
+            lambda: self.client.sheets.v3.spreadsheet_sheet.query(query),
+        )
         return response.data.sheets or []
 
     def configure_order_worksheets(
@@ -159,7 +212,10 @@ class FeishuService:
             .request_body(body)
             .build()
         )
-        self._check_response(self.client.drive.v1.permission_public.patch(request))
+        self._call(
+            "permission_public.patch",
+            lambda: self.client.drive.v1.permission_public.patch(request),
+        )
 
     def _sheet_v2_request(
         self, method, spreadsheet_token: str, endpoint: str, body: dict
@@ -174,7 +230,7 @@ class FeishuService:
             .body(body)
             .build()
         )
-        self._check_response(self.client.request(request))
+        self._call(f"sheet.{endpoint}", lambda: self.client.request(request))
 
     def write_sheet_values(
         self, spreadsheet_token: str, cell_range: str, values: list[list[str]]
@@ -230,14 +286,15 @@ class FeishuService:
         request = (
             CreateMessageRequest.builder().receive_id_type("chat_id").request_body(body).build()
         )
-        response = self.client.im.v1.message.create(request)
-        self._check_response(response)
+        response = self._call(
+            "message.create_card", lambda: self.client.im.v1.message.create(request)
+        )
         return response.data.message_id
 
     def update_card(self, message_id: str, text: str) -> None:
         body = PatchMessageRequestBody.builder().content(self._card_content(text)).build()
         request = PatchMessageRequest.builder().message_id(message_id).request_body(body).build()
-        self._check_response(self.client.im.v1.message.patch(request))
+        self._call("message.patch", lambda: self.client.im.v1.message.patch(request))
 
     @staticmethod
     def _card_content(text: str) -> str:
@@ -249,11 +306,44 @@ class FeishuService:
             ensure_ascii=False,
         )
 
-    def group_display_name(self, chat_id: str, open_id: str) -> str:
+    def resolve_display_name(
+        self, chat_id: str, open_id: str, callback: Callable[[str], None]
+    ) -> None:
         key = (chat_id, open_id)
-        if key in self._display_names:
-            return self._display_names[key]
+        with self._display_name_lock:
+            name = self._display_names.get(key)
+            if name is None:
+                self._display_name_waiters.setdefault(key, []).append(callback)
+                self._display_name_wake.set()
+                return
+        callback(name)
+
+    def start_display_names(self, chat_id: str) -> None:
+        if self._display_name_worker:
+            return
+        self._display_name_stop.clear()
+        self._display_name_worker = threading.Thread(
+            target=self._display_name_loop,
+            args=(chat_id,),
+            name="display-names",
+            daemon=True,
+        )
+        self._display_name_worker.start()
+        self._display_name_wake.set()
+
+    def _display_name_loop(self, chat_id: str) -> None:
+        while not self._display_name_stop.is_set():
+            self._display_name_wake.wait(self.display_name_refresh_seconds)
+            self._display_name_wake.clear()
+            if self._display_name_stop.is_set():
+                break
+            self._refresh_display_names(chat_id)
+
+    def _refresh_display_names(self, chat_id: str) -> None:
+        started = time.perf_counter()
+        names: dict[tuple[str, str], str] = {}
         page_token = None
+        succeeded = False
         try:
             while True:
                 builder = (
@@ -264,17 +354,51 @@ class FeishuService:
                 )
                 if page_token:
                     builder.page_token(page_token)
-                response = self.client.im.v1.chat_members.get(builder.build())
-                self._check_response(response)
+                response = self._call(
+                    "chat_members.get",
+                    lambda: self.client.im.v1.chat_members.get(builder.build()),
+                )
                 for member in response.data.items or []:
-                    if member.member_id == open_id and member.name:
-                        self._display_names[key] = member.name
-                        return member.name
+                    if member.member_id and member.name:
+                        names[(chat_id, member.member_id)] = member.name
                 if not response.data.has_more:
                     break
                 page_token = response.data.page_token
+            succeeded = True
         except Exception:
-            logger.warning("读取群昵称失败，使用匿名展示名", exc_info=True)
-        name = f"用户{open_id[-6:]}"
-        self._display_names[key] = name
-        return name
+            logger.exception("全量刷新群昵称失败，等待中的消息使用匿名展示名")
+
+        with self._display_name_lock:
+            if succeeded:
+                self._display_names = {
+                    key: value for key, value in self._display_names.items() if key[0] != chat_id
+                }
+                self._display_names.update(names)
+            waiters = self._display_name_waiters
+            self._display_name_waiters = {}
+            for key in waiters:
+                name = self._display_names.get(key) or f"用户{key[1][-6:]}"
+                self._display_names[key] = name
+        logger.info(
+            "群昵称刷新%s 人数=%d 等待消息=%d 耗时=%.1fms",
+            "完成" if succeeded else "失败",
+            len(names),
+            len(waiters),
+            (time.perf_counter() - started) * 1000,
+        )
+        for key, callbacks in waiters.items():
+            for callback in callbacks:
+                try:
+                    callback(self._display_names[key])
+                except Exception:
+                    logger.exception("昵称缓存回调处理失败")
+
+    def stop_display_names(self) -> None:
+        self._display_name_stop.set()
+        self._display_name_wake.set()
+        if (
+            self._display_name_worker
+            and self._display_name_worker is not threading.current_thread()
+        ):
+            self._display_name_worker.join(timeout=2)
+        self._display_name_worker = None

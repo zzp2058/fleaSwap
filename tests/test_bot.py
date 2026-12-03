@@ -2,6 +2,8 @@
 
 import json
 import tempfile
+import threading
+import time
 import unittest
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -11,7 +13,7 @@ from pathlib import Path
 import lark_oapi as lark
 
 from app.config import Config
-from app.main import FleaSwapBot
+from app.main import FleaSwapBot, IncomingMessage
 
 
 class MutableClock:
@@ -39,8 +41,17 @@ class FakeFeishu:
         self.sheet_styles = []
         self.sheet_widths = []
 
-    def group_display_name(self, chat_id, open_id):
-        return f"昵称-{open_id}"
+    def resolve_display_name(self, chat_id, open_id, callback):
+        callback(f"昵称-{open_id}")
+
+    def start_display_names(self, chat_id):
+        pass
+
+    def stop_display_names(self):
+        pass
+
+    def drain_api_stats(self):
+        return {}
 
     def reply_text(self, message_id, text):
         self.replies.append((message_id, text))
@@ -107,6 +118,7 @@ class BotTests(unittest.TestCase):
             database_path=Path(self.tempdir.name) / "bot.db",
         )
         self.bot = FleaSwapBot(config, self.feishu, self.clock)
+        self.bot.start_processing()
         self.sequence = 0
 
     def tearDown(self):
@@ -116,7 +128,11 @@ class BotTests(unittest.TestCase):
     def handle(self, user, text, event_id=None):
         self.sequence += 1
         event_id = event_id or f"event-{self.sequence}"
-        self.bot.handle_text(event_id, "chat", user, f"昵称-{user}", text, f"message-{self.sequence}")
+        deferred = self.bot.handle_text(
+            event_id, "chat", user, f"昵称-{user}", text, f"message-{self.sequence}"
+        )
+        if deferred:
+            self.bot.ai_pool.join()
         return event_id
 
     def test_complete_matching_query_and_market_flow(self):
@@ -136,7 +152,10 @@ class BotTests(unittest.TestCase):
         with self.bot.repository.read() as connection:
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM trades").fetchone()[0], 1)
 
+        self.bot.order_sheet.sync("chat")
+        sheet_write_count = len(self.feishu.sheet_writes)
         self.handle("third", "")
+        self.assertEqual(len(self.feishu.sheet_writes), sheet_write_count)
         self.assertTrue(
             self.feishu.private[-1][1].startswith(
                 "实时订单表格：https://example.test/orders\n"
@@ -287,6 +306,7 @@ class BotTests(unittest.TestCase):
         request.body = json.dumps(payload, ensure_ascii=False).encode()
         response = handler.do(request)
         self.assertEqual(response.status_code, 200)
+        self.bot.message_pool.join()
         orders = self.bot.repository.list_open_orders("chat")
         self.assertEqual(len(orders), 1)
         self.assertEqual(orders[0].order_no, "S000001")
@@ -324,11 +344,42 @@ level = "INFO"
         finally:
             bot.stop()
 
+    def test_message_pool_burst_preserves_matching_and_notification_consistency(self):
+        contexts = []
+        for index in range(20):
+            contexts.extend(
+                [
+                    IncomingMessage(
+                        f"sell-{index}", "chat", f"seller-{index}", "卖方", "福利卡 1000 卖", f"ms-{index}"
+                    ),
+                    IncomingMessage(
+                        f"buy-{index}", "chat", f"buyer-{index}", "买方", "福利卡 1000 买", f"mb-{index}"
+                    ),
+                ]
+            )
+        for context in contexts:
+            self.assertTrue(self.bot._submit_message(context))
+        self.bot._submit_message(contexts[0])
+        self.bot.message_pool.join()
+
+        self.assertEqual(self.bot.repository.list_open_orders("chat"), [])
+        with self.bot.repository.read() as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM trades").fetchone()[0], 20)
+            self.assertEqual(
+                connection.execute(
+                    "SELECT COUNT(*) FROM notification_tasks WHERE notification_type='TRADE_MATCHED'"
+                ).fetchone()[0],
+                40,
+            )
+
     def test_background_workers_start_and_stop_with_recovery(self):
         self.handle("user", "元旦卡 1500 收")
         self.clock.advance(hours=72)
         self.bot.start_background()
         self.assertEqual(self.bot.repository.list_open_orders("chat"), [])
+        deadline = time.monotonic() + 3
+        while not self.feishu.cards and time.monotonic() < deadline:
+            time.sleep(0.01)
         self.assertEqual(len(self.feishu.cards), 1)
         self.bot.stop()
 
@@ -363,6 +414,29 @@ level = "INFO"
         self.handle("user", "过年卡 1110 卖")
         self.handle("user", "我的订单")
         self.assertEqual(self.bot.ai_parser.calls, [])
+
+    def test_ai_parse_does_not_block_message_worker(self):
+        started = threading.Event()
+        release = threading.Event()
+
+        class BlockingAI:
+            def parse(self, text):
+                started.set()
+                release.wait(timeout=2)
+                return "过年卡 1110 卖"
+
+        self.bot.ai_parser = BlockingAI()
+        deferred = self.bot.handle_text(
+            "async-ai", "chat", "user", "昵称", "我要卖一个过年卡 1110", "m-ai"
+        )
+        self.assertTrue(deferred)
+        self.assertTrue(started.wait(timeout=2))
+        self.assertEqual(self.bot.repository.list_open_orders("chat"), [])
+        release.set()
+        self.bot.ai_pool.join()
+        orders = self.bot.repository.list_open_orders("chat")
+        self.assertEqual(len(orders), 1)
+        self.assertEqual(orders[0].item_name, "过年卡")
 
     def test_ai_rejects_long_invalid_and_failed_responses(self):
         self.bot.ai_parser = FakeAI(None, RuntimeError("API unavailable"))

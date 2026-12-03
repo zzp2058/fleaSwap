@@ -11,7 +11,7 @@ from unittest.mock import Mock
 
 from app.config import Config
 from app.domain.models import Side
-from app.integrations.feishu_service import FeishuService
+from app.integrations.feishu_service import FeishuAPIError, FeishuService
 from app.services.order_sheet import OrderSheetService
 from app.storage.repository import Repository, format_time
 
@@ -247,6 +247,19 @@ class FeishuSheetRequestTests(unittest.TestCase):
         self.assertEqual(permission_request.type, "sheet")
         self.assertEqual(permission_request.body.link_share_entity, "tenant_readable")
         self.assertFalse(permission_request.body.external_access)
+
+    def test_rate_limit_and_failure_metrics(self):
+        response = self.response(None)
+        response.success.return_value = False
+        response.code = 99991400
+        response.msg = "request frequency limited"
+        self.client.im.v1.message.reply.return_value = response
+        with self.assertRaises(FeishuAPIError):
+            self.service.reply_text("message", "text")
+        stats = self.service.drain_api_stats()["message.reply"]
+        self.assertEqual(stats["total"], 1)
+        self.assertEqual(stats["failed"], 1)
+        self.assertEqual(stats["limited"], 1)
 
     def test_configures_buy_and_sell_worksheets(self):
         initial = self.response(

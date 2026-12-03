@@ -5,6 +5,7 @@ import unittest
 from dataclasses import replace
 from decimal import Decimal
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 from app.config import Config
 from app.integrations.openai_service import OpenAICommandParser
@@ -66,6 +67,14 @@ class OpenAICommandParserTests(unittest.TestCase):
         self.parser = OpenAICommandParser(replace(self.config, ai_max_input_length=3))
         self.assertIsNone(self.parser.parse("四个字符"))
         urlopen.assert_not_called()
+
+    @patch("app.integrations.openai_service.urlopen")
+    def test_rate_limit_is_logged(self, urlopen):
+        urlopen.side_effect = HTTPError("https://ai.example.test", 429, "limited", None, None)
+        with self.assertLogs("app.integrations.openai_service", level="WARNING") as logs:
+            with self.assertRaisesRegex(RuntimeError, "有效响应"):
+                self.parser.parse("自然语言")
+        self.assertIn("AI 接口限流", logs.output[0])
 
     @patch("app.integrations.openai_service.urlopen")
     def test_malformed_response_raises_controlled_error(self, urlopen):

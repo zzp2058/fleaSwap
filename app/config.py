@@ -28,6 +28,12 @@ class Config:
     deal_price_mode: str = "midpoint"
     database_path: Path = Path("data/flea.db")
     log_level: str = "INFO"
+    metrics_interval_seconds: float = 60
+    display_name_refresh_seconds: float = 300
+    message_queue_size: int = 500
+    message_workers: int = 4
+    ai_queue_size: int = 100
+    ai_workers: int = 2
     max_message_length: int = 200
     notification_max_attempts: int = 5
     notification_retry_base_seconds: float = 2
@@ -99,6 +105,14 @@ class Config:
             deal_price_mode=deal_price_mode,
             database_path=database_path,
             log_level=log_level,
+            metrics_interval_seconds=_number(data, "logging", "metrics_interval_seconds", 60),
+            display_name_refresh_seconds=_number(
+                data, "feishu", "display_name_refresh_seconds", 300
+            ),
+            message_queue_size=_integer(data, "concurrency", "message_queue_size", 500),
+            message_workers=_integer(data, "concurrency", "message_workers", 4),
+            ai_queue_size=_integer(data, "concurrency", "ai_queue_size", 100),
+            ai_workers=_integer(data, "concurrency", "ai_workers", 2),
             max_message_length=_integer(data, "orders", "max_message_length", 200),
             notification_max_attempts=_integer(data, "notifications", "max_attempts", 5),
             notification_retry_base_seconds=_number(

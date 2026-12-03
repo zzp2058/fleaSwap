@@ -1,14 +1,14 @@
-"""合并刷新群内实时盘口卡片。"""
+"""通过单实例异步任务合并刷新群内实时盘口卡片。"""
 
 from __future__ import annotations
 
 import logging
-import threading
 from decimal import Decimal
 
 from ..integrations.feishu_service import FeishuService
 from ..presentation.renderer import render_market
 from ..storage.repository import Repository
+from .coalescing import CoalescingWorker
 from .order_sheet import OrderSheetService
 
 
@@ -35,24 +35,16 @@ class MarketService:
         self.order_ttl_hours = order_ttl_hours
         self.refresh_debounce_seconds = refresh_debounce_seconds
         self.order_sheet = order_sheet
-        self._timers: dict[str, threading.Timer] = {}
-        self._lock = threading.Lock()
-        self._stop = threading.Event()
+        self._worker = CoalescingWorker(
+            "market", self.refresh, debounce_seconds=refresh_debounce_seconds
+        )
 
     def request_refresh(self, chat_id: str) -> None:
-        with self._lock:
-            if self._stop.is_set() or chat_id in self._timers:
-                return
-            timer = threading.Timer(self.refresh_debounce_seconds, self.refresh, args=(chat_id,))
-            timer.daemon = True
-            self._timers[chat_id] = timer
-            timer.start()
+        self._worker.request(chat_id)
+        if self.order_sheet:
+            self.order_sheet.request_refresh(chat_id)
 
     def refresh(self, chat_id: str) -> None:
-        with self._lock:
-            self._timers.pop(chat_id, None)
-            if self._stop.is_set():
-                return
         try:
             text = render_market(
                 self.repository.list_open_orders(chat_id),
@@ -70,15 +62,9 @@ class MarketService:
                 self.repository.save_market_card(chat_id, message_id)
         except Exception:
             logger.exception("盘口卡片更新失败")
-        if self.order_sheet:
-            self.order_sheet.sync(chat_id)
 
     def start(self, chat_id: str) -> None:
-        self.refresh(chat_id)
+        self._worker.start(chat_id)
 
     def stop(self) -> None:
-        self._stop.set()
-        with self._lock:
-            for timer in self._timers.values():
-                timer.cancel()
-            self._timers.clear()
+        self._worker.stop()

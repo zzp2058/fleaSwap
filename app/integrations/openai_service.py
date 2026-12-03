@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from urllib.error import URLError
+import logging
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from ..config import Config
@@ -13,6 +14,9 @@ from ..domain.parser import (
     parse_quote,
     parse_search_command,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 class OpenAICommandParser:
@@ -62,6 +66,10 @@ class OpenAICommandParser:
             with urlopen(request, timeout=self.config.ai_timeout_seconds) as response:
                 payload = json.loads(response.read())
             content = payload["choices"][0]["message"]["content"]
+        except HTTPError as exc:
+            if exc.code == 429:
+                logger.warning("AI 接口限流 model=%s", self.config.ai_model)
+            raise RuntimeError("OpenAI 接口未返回有效响应") from exc
         except (URLError, TimeoutError, ValueError, KeyError, IndexError, TypeError) as exc:
             raise RuntimeError("OpenAI 接口未返回有效响应") from exc
         if not isinstance(content, str):

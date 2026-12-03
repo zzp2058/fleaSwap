@@ -73,6 +73,11 @@ chmod +x run.sh
 | `feishu.app_id` | 按应用填写 | 企业自建应用 ID |
 | `feishu.group_chat_id` | 按群填写 | 唯一允许报价和更新盘口的群 |
 | `feishu.bot_name` | `跳蚤交易所` | 必须与实际机器人名称一致 |
+| `feishu.display_name_refresh_seconds` | `300` | 群昵称全量缓存的刷新周期，启动时也会立即刷新 |
+| `concurrency.message_queue_size` | `500` | 消息等待队列容量，满队列时拒绝新任务并记录日志 |
+| `concurrency.message_workers` | `4` | 消息处理线程数，数据库写事务仍串行执行 |
+| `concurrency.ai_queue_size` | `100` | AI 等待队列容量，满队列时提示稍后重试 |
+| `concurrency.ai_workers` | `2` | AI 解析线程数，独立于标准命令处理 |
 | `matching.price_threshold` | `10` | 价差百分比阈值，`10` 表示 `10%`，实际百分比必须严格小于该值 |
 | `matching.deal_price_mode` | `midpoint` | `midpoint` 均价、`buy` 买方报价、`sell` 卖方报价、`resting` 先挂单报价 |
 | `orders.ttl_hours` | `72` | 待成交订单有效期，同时作为买卖单限额的滚动窗口，单位为小时 |
@@ -82,6 +87,7 @@ chmod +x run.sh
 | `orders.max_message_length` | `200` | 报价文本最大字符数 |
 | `database.path` | `data/flea.db` | SQLite 路径；相对路径以 `config.toml` 所在目录为基准 |
 | `logging.level` | `INFO` | `DEBUG/INFO/WARNING/ERROR/CRITICAL` |
+| `logging.metrics_interval_seconds` | `60` | 队列、处理失败率和飞书接口指标的汇总周期 |
 | `notifications.max_attempts` | `5` | 私信最大发送次数，达到后按通知类型告警或群内兜底 |
 | `notifications.retry_base_seconds` | `2` | 首次失败后的基础重试间隔，随后指数增加 |
 | `notifications.retry_max_seconds` | `300` | 通知重试间隔上限，单位为秒 |
@@ -112,6 +118,14 @@ export FEISHU_APP_SECRET
 ```
 
 `read -s` 用于避免 App Secret 直接留在命令历史中。环境变量只在当前终端会话中生效；正式运行时应通过安全的密钥配置或 `systemd` 环境文件注入，并限制文件访问权限。
+
+## 并发与运行日志
+
+消息通过有界队列和固定工作线程处理，AI 使用独立队列，慢 AI 请求不会阻塞标准命令。SQLite 继续使用 WAL 和写事务串行化订单变更，不能通过增加线程绕过订单限额或重复成交。消息队列满时新任务会被拒绝并记录警告，因此应根据压力测试调整容量，不要同时启动多个服务实例。
+
+群昵称在启动时及配置周期内全量刷新。缓存未命中的消息等待异步刷新后再处理；刷新失败时使用匿名展示名，避免消息一直等待。盘口和表格分别由单实例任务刷新，重复变化会合并，查询订单不会触发表格写入。
+
+每个队列任务记录处理耗时和当前队列长度；按 `logging.metrics_interval_seconds` 汇总消息与 AI 失败率、平均及最大耗时、队列积压，以及各飞书接口的失败率、限流次数和耗时。飞书和 AI 接口限流会立即记录警告。
 
 ## 启动与测试
 
@@ -161,7 +175,7 @@ python -m unittest discover -s tests -v
 
 表格分为 `买单` 和 `卖单` 两个工作表，包含订单 ID、物品名称、买/卖、价格、下单人群昵称、剩余时间和到期时间，不包含用户 Open ID。两个工作表均按到期时间升序排列，剩余时间越少的订单越靠前；标题行使用灰色背景，各列宽度根据内容自动调整。旧版单工作表会在重启后原地升级，不会重新创建电子表格。
 
-下单、撤单、成交和到期会触发同步，剩余时间按 `sheet.refresh_interval_seconds` 周期刷新；已删除的订单对应的旧行会被清空。
+下单、撤单、成交和到期会触发异步合并同步，剩余时间按 `sheet.refresh_interval_seconds` 周期刷新；已删除的订单对应的旧行会被清空。订单查询只读取已保存的表格链接，不同步表格。
 
 单独 `@跳蚤交易所` 时，私信第一行会显示表格链接。表格 token、买卖工作表 ID 和链接保存在 SQLite 的 `order_sheets` 表中，重启后复用原表格；删除数据库后可能会创建新表格。表格接口失败不会中断报价、撮合和原有订单清单，但日志会记录错误，且清单暂时无法附上链接。
 
@@ -199,9 +213,11 @@ app/
 │   ├── order_sheet.py         # 只读共享表格创建与订单同步
 │   ├── expiry.py              # 到期调度与恢复
 │   ├── notifier.py            # 通知重试与兜底
-│   └── market.py              # 盘口合并刷新
+│   ├── market.py              # 盘口合并刷新
+│   ├── coalescing.py          # 单实例刷新与重复请求合并
+│   └── worker_pool.py         # 有界队列、固定线程池与处理指标
 ├── integrations/
-│   ├── feishu_service.py      # 飞书消息、表格与权限接口适配
+│   ├── feishu_service.py      # 飞书接口、昵称缓存与接口指标
 │   └── openai_service.py      # OpenAI 兼容自然语言命令解析
 └── presentation/
     └── renderer.py            # 清单、盘口与通知文案

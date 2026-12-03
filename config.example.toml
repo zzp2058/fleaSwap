@@ -2,6 +2,13 @@
 app_id = "cli_xxx"                                               # 飞书企业自建应用的 App ID
 group_chat_id = "oc_xxx"                                        # 机器人所在目标群的 chat_id
 bot_name = "跳蚤交易所"                                          # 机器人名称，必须与飞书后台配置一致
+display_name_refresh_seconds = 300                             # 群成员昵称全量缓存的刷新周期，单位为秒；启动时也会立即刷新
+
+[concurrency]
+message_queue_size = 500                                       # 等待处理的消息队列容量，满队列时拒绝新任务并记录日志
+message_workers = 4                                            # 消息处理工作线程数，数据库写事务仍由 SQLite 串行执行
+ai_queue_size = 100                                            # 等待 AI 解析的任务队列容量，满队列时提示用户稍后重试
+ai_workers = 2                                                 # AI 解析工作线程数，避免慢请求阻塞标准命令
 
 [matching]
 price_threshold = "10"                                          # 自动撮合的价差百分比阈值，实际百分比必须严格小于该值
@@ -19,6 +26,7 @@ path = "data/flea.db"                                           # SQLite 文件�
 
 [logging]
 level = "INFO"                                                  # 日志级别：DEBUG、INFO、WARNING、ERROR、CRITICAL
+metrics_interval_seconds = 60                                   # 队列积压、处理失败率和飞书接口指标的汇总日志周期，单位为秒
 
 [notifications]
 max_attempts = 5                                                # 私信最大发送次数

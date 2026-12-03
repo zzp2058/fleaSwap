@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
+from dataclasses import dataclass, replace
 
 import lark_oapi as lark
 
@@ -37,10 +39,21 @@ from .services.market import MarketService
 from .services.notifier import Notifier
 from .services.order_query import OrderQuery
 from .services.order_sheet import OrderSheetService
+from .services.worker_pool import WorkerPool
 from .storage.repository import Clock, Repository, system_clock
 
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class IncomingMessage:
+    event_id: str
+    chat_id: str
+    user_open_id: str
+    user_display_name: str
+    text: str
+    message_id: str
 
 
 class FleaSwapBot:
@@ -76,6 +89,16 @@ class FleaSwapBot:
         )
         self.order_query = OrderQuery(self.repository, self.expiry)
         self.ai_parser = OpenAICommandParser(config) if config.ai_enabled else None
+        self.message_pool = WorkerPool[IncomingMessage](
+            "消息", config.message_queue_size, config.message_workers, self._process_message
+        )
+        self.ai_pool = WorkerPool[IncomingMessage](
+            "AI", config.ai_queue_size, config.ai_workers, self._process_ai
+        )
+        self._inflight_lock = threading.Lock()
+        self._inflight_events: set[str] = set()
+        self._metrics_stop = threading.Event()
+        self._metrics_worker: threading.Thread | None = None
 
     def _on_expired(self) -> None:
         self.notifier.wake()
@@ -101,7 +124,24 @@ class FleaSwapBot:
         text: str,
         message_id: str,
         _allow_ai: bool = True,
-    ) -> None:
+    ) -> bool | None:
+        context = IncomingMessage(
+            event_id,
+            chat_id,
+            user_open_id,
+            user_display_name,
+            text,
+            message_id,
+        )
+        return self._handle_text(context, _allow_ai)
+
+    def _handle_text(self, context: IncomingMessage, _allow_ai: bool = True) -> bool | None:
+        event_id = context.event_id
+        chat_id = context.chat_id
+        user_open_id = context.user_open_id
+        user_display_name = context.user_display_name
+        text = context.text
+        message_id = context.message_id
         if chat_id != self.config.group_chat_id or self.repository.event_processed(event_id):
             return
         text = text.strip()
@@ -110,7 +150,7 @@ class FleaSwapBot:
                 return
             try:
                 orders = self.order_query.current_orders(chat_id)
-                sheet_url = self.order_sheet.sync(chat_id)
+                sheet_url = self.order_sheet.url(chat_id)
                 for message in render_order_list(
                     orders,
                     self.repository.now(),
@@ -211,53 +251,21 @@ class FleaSwapBot:
                 else None
             )
         except ValueError:
-            reply_message = INVALID_QUOTE_MESSAGE
             if (
                 _allow_ai
                 and self.ai_parser
                 and len(text) <= self.config.ai_max_input_length
             ):
-                status, frozen_until = self.repository.consume_ai_usage(
-                    user_open_id, self.config.ai_daily_limit
-                )
-                if status != "allowed":
-                    if self.repository.record_event(event_id, f"ai_{status}"):
-                        message = (
-                            render_ai_frozen_message(frozen_until)
-                            if status == "frozen"
-                            else render_ai_daily_limit_message(self.config.ai_daily_limit)
-                        )
-                        self.feishu.reply_text(message_id, message)
-                    return
-                api_failed = False
-                try:
-                    command = self.ai_parser.parse(text)
-                except Exception:
-                    logger.exception("AI 命令解析失败")
-                    command = None
-                    api_failed = True
-                if command is not None:
-                    self.handle_text(
-                        event_id,
-                        chat_id,
-                        user_open_id,
-                        user_display_name,
-                        command,
-                        message_id,
-                        _allow_ai=False,
+                if self.ai_pool.submit(context):
+                    return True
+                if self.repository.record_event(event_id, "ai_busy"):
+                    self.feishu.reply_text(
+                        message_id, "AI 解析当前繁忙，请稍后重试或直接使用标准命令。"
                     )
-                    return
-                if not api_failed:
-                    frozen_until = self.repository.record_ai_invalid(
-                        user_open_id,
-                        self.config.ai_invalid_input_limit,
-                        self.config.ai_freeze_hours,
-                    )
-                    if frozen_until:
-                        reply_message += "\n" + render_ai_frozen_message(frozen_until)
+                return False
             if self.repository.record_event(event_id, "invalid"):
-                self.feishu.reply_text(message_id, reply_message)
-            return
+                self.feishu.reply_text(message_id, INVALID_QUOTE_MESSAGE)
+            return False
 
         if price_change:
             result = self.repository.change_price(
@@ -286,7 +294,7 @@ class FleaSwapBot:
                 return
             try:
                 orders = self.order_query.search(chat_id, search)
-                sheet_url = self.order_sheet.sync(chat_id)
+                sheet_url = self.order_sheet.url(chat_id)
                 for message in render_search_results(
                     orders,
                     search,
@@ -336,6 +344,67 @@ class FleaSwapBot:
             self.notifier.wake()
         self.market.request_refresh(chat_id)
 
+    def _submit_message(self, context: IncomingMessage) -> bool:
+        with self._inflight_lock:
+            if context.event_id in self._inflight_events:
+                return False
+            self._inflight_events.add(context.event_id)
+        if self.message_pool.submit(context):
+            return True
+        self._finish_event(context.event_id)
+        return False
+
+    def _finish_event(self, event_id: str) -> None:
+        with self._inflight_lock:
+            self._inflight_events.discard(event_id)
+
+    def _process_message(self, context: IncomingMessage) -> None:
+        deferred = False
+        try:
+            deferred = self._handle_text(context) is True
+        finally:
+            if not deferred:
+                self._finish_event(context.event_id)
+
+    def _process_ai(self, context: IncomingMessage) -> bool:
+        api_failed = False
+        try:
+            status, frozen_until = self.repository.consume_ai_usage(
+                context.user_open_id, self.config.ai_daily_limit
+            )
+            if status != "allowed":
+                if self.repository.record_event(context.event_id, f"ai_{status}"):
+                    message = (
+                        render_ai_frozen_message(frozen_until)
+                        if status == "frozen"
+                        else render_ai_daily_limit_message(self.config.ai_daily_limit)
+                    )
+                    self.feishu.reply_text(context.message_id, message)
+                return True
+            try:
+                command = self.ai_parser.parse(context.text)
+            except Exception:
+                logger.exception("AI 命令解析失败")
+                command = None
+                api_failed = True
+            if command is not None:
+                self._handle_text(replace(context, text=command), _allow_ai=False)
+                return True
+            reply_message = INVALID_QUOTE_MESSAGE
+            if not api_failed:
+                frozen_until = self.repository.record_ai_invalid(
+                    context.user_open_id,
+                    self.config.ai_invalid_input_limit,
+                    self.config.ai_freeze_hours,
+                )
+                if frozen_until:
+                    reply_message += "\n" + render_ai_frozen_message(frozen_until)
+            if self.repository.record_event(context.event_id, "invalid"):
+                self.feishu.reply_text(context.message_id, reply_message)
+            return not api_failed
+        finally:
+            self._finish_event(context.event_id)
+
     def handle_event(self, data) -> None:
         try:
             event_id = data.header.event_id
@@ -357,28 +426,93 @@ class FleaSwapBot:
             open_id = data.event.sender.sender_id.open_id
             if not open_id:
                 return
-            self.handle_text(
+            context = IncomingMessage(
                 event_id,
                 message.chat_id,
                 open_id,
-                self.feishu.group_display_name(message.chat_id, open_id),
+                "",
                 text,
                 message.message_id,
+            )
+            self.feishu.resolve_display_name(
+                message.chat_id,
+                open_id,
+                lambda name: self._submit_message(replace(context, user_display_name=name)),
             )
         except Exception:
             logger.exception("处理飞书消息事件失败")
 
+    def start_processing(self) -> None:
+        self.message_pool.start()
+        self.ai_pool.start()
+
+    def _log_metrics(self) -> None:
+        message_backlog, message_capacity = self.message_pool.backlog
+        ai_backlog, ai_capacity = self.ai_pool.backlog
+        logger.info(
+            "队列指标 消息=%d/%d AI=%d/%d",
+            message_backlog,
+            message_capacity,
+            ai_backlog,
+            ai_capacity,
+        )
+        for name, pool in (("消息", self.message_pool), ("AI", self.ai_pool)):
+            stats = pool.drain_stats()
+            total = stats["total"]
+            if not total:
+                continue
+            logger.info(
+                "%s处理指标 总数=%d 失败=%d 失败率=%.2f%% 平均耗时=%.1fms 最大耗时=%.1fms",
+                name,
+                total,
+                stats["failed"],
+                stats["failed"] / total * 100,
+                stats["duration_seconds"] / total * 1000,
+                stats["max_duration_seconds"] * 1000,
+            )
+        for operation, stats in self.feishu.drain_api_stats().items():
+            total = stats["total"]
+            logger.info(
+                "飞书接口指标 api=%s 总数=%d 失败=%d 失败率=%.2f%% 限流=%d 平均耗时=%.1fms 最大耗时=%.1fms",
+                operation,
+                total,
+                stats["failed"],
+                stats["failed"] / total * 100,
+                stats["limited"],
+                stats["duration"] / total * 1000,
+                stats["max"] * 1000,
+            )
+
+    def _metrics_loop(self) -> None:
+        while not self._metrics_stop.wait(self.config.metrics_interval_seconds):
+            self._log_metrics()
+
     def start_background(self) -> None:
+        self.start_processing()
+        self.feishu.start_display_names(self.config.group_chat_id)
         self.notifier.start()
         self.order_sheet.start(self.config.group_chat_id)
         self.market.start(self.config.group_chat_id)
         self.expiry.start()
+        if not self._metrics_worker:
+            self._metrics_stop.clear()
+            self._metrics_worker = threading.Thread(
+                target=self._metrics_loop, name="metrics", daemon=True
+            )
+            self._metrics_worker.start()
 
     def stop(self) -> None:
+        self._metrics_stop.set()
+        self.feishu.stop_display_names()
+        self.message_pool.stop()
+        self.ai_pool.stop()
         self.expiry.stop()
         self.market.stop()
         self.order_sheet.stop()
         self.notifier.stop()
+        if self._metrics_worker and self._metrics_worker is not threading.current_thread():
+            self._metrics_worker.join(timeout=2)
+        self._metrics_worker = None
 
     def run(self) -> None:
         handler = (

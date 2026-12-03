@@ -13,6 +13,13 @@ VALID_TOML = """
 app_id = "app"
 group_chat_id = "chat"
 bot_name = "跳蚤交易所"
+display_name_refresh_seconds = 300
+
+[concurrency]
+message_queue_size = 500
+message_workers = 4
+ai_queue_size = 100
+ai_workers = 2
 
 [matching]
 price_threshold = "50"
@@ -30,6 +37,7 @@ path = "data/test.db"
 
 [logging]
 level = "INFO"
+metrics_interval_seconds = 60
 
 [notifications]
 max_attempts = 5
@@ -91,6 +99,12 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(config.sheet_refresh_interval_seconds, 60)
         self.assertEqual(config.max_open_orders, 100)
         self.assertEqual(config.order_list_max_orders_per_side, 10)
+        self.assertEqual(config.display_name_refresh_seconds, 300)
+        self.assertEqual(config.message_queue_size, 500)
+        self.assertEqual(config.message_workers, 4)
+        self.assertEqual(config.ai_queue_size, 100)
+        self.assertEqual(config.ai_workers, 2)
+        self.assertEqual(config.metrics_interval_seconds, 60)
         self.assertFalse(config.ai_enabled)
         self.assertEqual(config.ai_url, "https://api.openai.com/v1/chat/completions")
         self.assertEqual(config.ai_api_key, "")
@@ -142,6 +156,12 @@ class ConfigTests(unittest.TestCase):
             "invalid_input_limit = 5": "invalid_input_limit = 0",
             "freeze_hours = 24": "freeze_hours = 0",
             "timeout_seconds = 10": "timeout_seconds = 0",
+            "display_name_refresh_seconds = 300": "display_name_refresh_seconds = 0",
+            "message_queue_size = 500": "message_queue_size = 0",
+            "message_workers = 4": "message_workers = 0",
+            "ai_queue_size = 100": "ai_queue_size = 0",
+            "ai_workers = 2": "ai_workers = 0",
+            "metrics_interval_seconds = 60": "metrics_interval_seconds = 0",
         }
         for old, new in replacements.items():
             with self.subTest(invalid=new):
