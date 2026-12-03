@@ -3,5 +3,6 @@ __pycache__/
 .env
 /run.sh
 /config.toml
+/开发计划.md
 data/
 .coverage
