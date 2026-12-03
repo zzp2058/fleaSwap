@@ -224,3 +224,9 @@ app/
 ```
 
 每个 Python 文件顶部的一行模块说明描述其具体职责。领域层不依赖飞书 SDK，便于独立测试和后续替换外部平台。
+
+## 许可证
+
+Copyright 2026 zhangzhipeng
+
+本项目基于 [Apache License 2.0](LICENSE) 开源。
